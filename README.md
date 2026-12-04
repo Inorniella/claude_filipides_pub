@@ -1,14 +1,16 @@
 # claude-filipides
 
-Download your Garmin data into Supabase and let Claude (a training project on claude.ai, or Claude Code) read it and write your training plan.
+Download your Garmin data into Supabase and let Claude (a training project on claude.ai, or Claude Code) read it, write your training plan and push it to your watch.
 
 ```
 Garmin Connect ──(garminconnect)──▶ Supabase Postgres ◀──(MCP)── Claude
-        ▲                                   │
-   GitHub Actions (daily + button)    `coach.*` views + `planned_workouts` table
+   ▲        ▲                                │
+   │        └── push-plan (workouts, routes) │
+   │                                         ▼
+GitHub Actions (daily + button)    `coach.*` views + `planned_workouts` table
 ```
 
-The schema (`users`, `activities`, `splits`, `wellness_log`, `user_sessions`, `sync_log`, `planned_workouts`) is created by the migrations in `migrations/`. It is a single-athlete design: one row in `users`.
+The schema (`users`, `activities`, `splits`, `wellness_log`, `user_sessions`, `sync_log`, `planned_workouts`, `routes`, `shoes`, `athlete_thresholds`) is created by the migrations in `migrations/`. It is a single-athlete design: one row in `users`.
 
 > **Unofficial.** Garmin has no public API for personal use. This project uses [`garminconnect`](https://github.com/cyberjunky/python-garminconnect), which is unofficial and can break whenever Garmin changes its login. Use it at your own risk and respect Garmin's terms of service.
 
@@ -17,7 +19,7 @@ The schema (`users`, `activities`, `splits`, `wellness_log`, `user_sessions`, `s
 1. **Supabase.** Create a project (the free plan is enough). Use the *session pooler* connection string (IPv4) from *Project Settings → Database*.
 2. **Variables.** Copy `.env.example` to `.env` and fill it in (`DATABASE_URL`). Generate the encryption key with `python -m filipides genkey`. Never commit `.env`.
 3. **Install.** `pip install -e .`
-4. **Migrations.** `python -m filipides migrate` applies `migrations/*.sql` in order. Migration 003 (`claude_planner` role) is optional; read its header first.
+4. **Migrations.** `python -m filipides migrate` applies `migrations/*.sql` in order. Migration 003 (`claude_planner` role) is optional; read its header first. All of them are idempotent, so you can rerun them safely.
 5. **First login (once, on your own computer).** `python -m filipides login` asks for the MFA code and stores the encrypted session in the database.
 6. **History.** `python -m filipides sync --days 400 --wellness-days 180` (to build a baseline for HRV and resting HR).
 7. **Automate.** In GitHub: *Settings → Secrets and variables → Actions*, create `DATABASE_URL`, `ENCRYPTION_KEY` and, if there is more than one user, `ATHLETE_USER_ID`. The `Sync Garmin` workflow runs daily and has a *Run workflow* button in the Actions tab.
@@ -27,19 +29,59 @@ The schema (`users`, `activities`, `splits`, `wellness_log`, `user_sessions`, `s
 | Command | What it does |
 |---|---|
 | `python -m filipides login` | Log in with MFA and store the encrypted token |
-| `python -m filipides sync` | Incremental: new activities + 7 days of wellness |
+| `python -m filipides sync` | Incremental: new activities + 7 days of wellness + the watch's thresholds |
 | `python -m filipides sync --days 400` | Activity history |
+| `python -m filipides sync --days 60 --force-splits` | Download laps, running dynamics and stamina again for every activity in the window (backfill) |
+| `python -m filipides thresholds` | Store the lactate threshold, threshold power, max HR, VO2max and zones the watch calculated (a new row only when something changes) |
 | `python -m filipides wellness --days 30` | Wellness only: sleep, HRV, resting HR, body battery, stress, readiness |
+| `python -m filipides push-plan --dry-run` | Show the workouts that would be pushed to the watch (does not touch Garmin) |
+| `python -m filipides push-plan [--days 7]` | Push new plans to Garmin Connect and propagate changes to the ones already pushed (content, date, `skipped`) |
+| `python -m filipides push-plan --id <uuid>` | Push or update a specific plan (even if unchanged) |
+| `python -m filipides route add route.gpx [--name ...]` | Store a GPX in the route library |
+| `python -m filipides route import-garmin` | Fetch the routes you already have in Garmin Connect |
+| `python -m filipides route list` | List the routes (distance, elevation, whether it is in Garmin) |
+| `python -m filipides route export <id> out.gpx` | Download a route as GPX |
+| `python -m filipides route push <id>` | Upload a route to Garmin without attaching it to a plan |
 | `python -m filipides probe` | Diagnostics: shape of what Garmin returns (no values) |
 | `python -m filipides migrate [--only 002]` | Apply migrations |
 | `python -m filipides genkey` | Generate an `ENCRYPTION_KEY` |
 
+After downloading activities, `sync` links each plan in `planned_workouts` to the activity that fulfilled it (same day and sport, the longest free one) and marks it `done`.
+
 Runs are idempotent: rerunning a day does not duplicate anything, and if Garmin returns an incomplete day it does not erase what you already had.
+
+## Pushing plans to the watch
+
+`push-plan` takes the `planned` plans of the next few days that do not have a `garmin_workout_id` yet, turns them into Garmin workouts (with the steps in `structure` or, if there are none, the target duration or distance), uploads them and schedules them on the calendar. The watch receives them when it syncs. The Garmin ID is stored on the plan, so rerunning does not duplicate anything.
+
+- It pushes running and cycling. Swimming, strength, `other` and rest days are skipped with a notice.
+- **Changes propagate on their own** (v0.5.0). When pushing, the plan stores a fingerprint of what was sent, its date and the calendar entry. On every run `push-plan` compares them and, for already pushed plans from today onwards:
+  - the content changed (steps, title, description, route...) → the workout is updated in place;
+  - `planned_date` changed → the calendar entry is rescheduled; if the new date falls outside the push window it is removed and will be pushed again when it gets closer;
+  - you mark it `skipped` (or it stops being pushable) → it is removed from the calendar and from Garmin's workout library;
+  - nothing changed → Garmin is not touched.
+
+  Plans dated in the past are never touched. If you delete a workout by hand in Garmin Connect, it is created again on the next pass. Plans pushed with v0.3/v0.4 have no fingerprint: the first time they are updated once and recorded.
+- In GitHub Actions pushing is off by default: create the repository variable `PUSH_PLANS=true` so the daily job runs it after the sync. Without the variable, the *Run workflow* button can also launch it: choose `push = now` (push and propagate changes), `push = dry-run` (only show what it would do) or give a `plan_id` to force a specific one.
+- It needs migration 006 (`python -m filipides migrate`) **before** the workflow runs with this code.
+- The format of `structure` is described in `docs/claude-project-instructions.md` and in the header of `src/filipides/workouts.py`.
+
+## GPX routes
+
+Routes are stored in the `routes` table (full GPX, with distance, elevation and start point computed). To assign one to a session, put its `id` in `planned_workouts.route_id`; Claude sees them in `coach.routes`. When `push-plan` runs, the route is uploaded to Garmin Connect as a *course* if it was not there yet (only once, even if you use it in many plans) and its ID is kept in `routes.garmin_course_id` and `planned_workouts.garmin_course_id`. If the plan has no steps or targets, the route's distance is used as the workout target.
+
+The workout and the route are separate in Garmin: on the watch, pick the route under *Navigation → Courses* and the workout under *Training* (or from the calendar). Whether an uploaded route reaches the watch depends on the model; if it does not show up, send it from the Garmin Connect app.
+
+## Running dynamics, thresholds and shoes
+
+- `sync` stores, for each activity, max and normalized power, ground contact time, vertical oscillation and ratio, stride length, stamina (start, end, minimum), impact load and grade-adjusted pace, plus the raw Garmin responses (`detail_json`, `splits_json`) so you can re-parse without asking Garmin again. Which fields exist depends on the watch (and on a sensor for some of them).
+- `athlete_thresholds` keeps the history of the lactate threshold, threshold power, max HR, VO2max and zones the watch calculates; `coach.athlete_thresholds` shows it with the most recent row first.
+- `shoes` tracks the kilometres of each pair (`coach.shoe_mileage`) and `coach.running_without_shoe` lists runs with no known shoe, so Claude can ask which one you used.
 
 ## Connecting Claude
 
 - **Supabase MCP (the simple way).** Connect it to this project and paste `docs/claude-project-instructions.md` into your Claude project's instructions. It connects with full project permissions: use it only with your own account and scope it to this project.
-- **Least privilege.** Apply migration 003, set a password for `claude_planner` and use a Postgres MCP server with that role: it reads the views and only writes to `planned_workouts`.
+- **Least privilege.** Apply migration 003, set a password for `claude_planner` and use a Postgres MCP server with that role: it reads the views and only writes to `planned_workouts`, `shoes` and `activities.shoe_id`.
 
 The views live in the `coach` schema, which the Supabase REST API does not expose, and every table has RLS enabled with no public policies.
 
@@ -56,10 +98,11 @@ The views live in the `coach` schema, which the Supabase REST API does not expos
 - Garmin blocks some datacenter IPs. If GitHub runners fail, run the same command from your computer (e.g. Windows Task Scheduler or cron) or from an always-on machine.
 - Supabase's free plan pauses a project after a week of inactivity; the daily job keeps it active.
 - `acwr_daily` and `load_approx` are approximations (Garmin's training_load or activity minutes), not TSS or TRIMP.
+- Pushing workouts, routes and the schedule/update/removal calls are verified against a simulated Garmin client and the `garminconnect` signatures, not against every account and watch model. The exact field names for laps, stamina and zones are parsed defensively; if something comes back empty, the raw response is in `activities.detail_json`, `activities.splits_json` and `athlete_thresholds.raw`.
 
 ## Tests
 
-`pytest` (parsing, no network). The database tests are enabled with `TEST_DATABASE_URL` pointing to a **throwaway** Postgres with the migrations applied. They truncate the tables, so never point them at real data.
+`pytest` (parsing, workout translation and GPX, no network). The database tests are enabled with `TEST_DATABASE_URL` pointing to a **throwaway** Postgres with the migrations applied. They truncate the tables, so never point them at real data.
 
 ## License
 

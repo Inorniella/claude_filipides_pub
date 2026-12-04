@@ -9,10 +9,23 @@ on:
         description: "History of N days (empty = incremental since the last activity)"
         required: false
         default: ""
+      rescan:
+        description: "Download laps, power, running dynamics and stamina again for the activities of those days (use with 'days')"
+        type: boolean
+        default: false
       wellness_days:
         description: "Days of wellness data to fetch (HRV, sleep, resting HR...)"
         required: false
         default: "7"
+      push:
+        description: "Plans to the watch: auto (only if PUSH_PLANS=true), dry-run (just show) or now (push regardless)"
+        type: choice
+        options: [auto, dry-run, now]
+        default: auto
+      plan_id:
+        description: "UUID of a specific plan to force its update on the watch (optional)"
+        required: false
+        default: ""
 
 concurrency:
   group: garmin-sync
@@ -35,8 +48,27 @@ jobs:
           ENCRYPTION_KEY: ${{ secrets.ENCRYPTION_KEY }}
           ATHLETE_USER_ID: ${{ secrets.ATHLETE_USER_ID }}
           DAYS: ${{ inputs.days }}
+          RESCAN: ${{ inputs.rescan }}
           WELLNESS_DAYS: ${{ inputs.wellness_days || '7' }}
         run: |
           args=(--wellness-days "$WELLNESS_DAYS")
           if [ -n "$DAYS" ]; then args+=(--days "$DAYS"); fi
+          if [ "$RESCAN" = "true" ]; then args+=(--force-splits); fi
           python -m filipides sync "${args[@]}"
+      # With the repository variable PUSH_PLANS=true it runs every day after the sync: it pushes the
+      # new plans of the next 7 days and propagates changes (content, date, skipped) to the ones
+      # already pushed. From the "Run workflow" button you can force it ("now"), preview it without
+      # pushing ("dry-run") or update a specific plan (plan_id), even if the variable does not exist.
+      - name: Push plans
+        if: ${{ vars.PUSH_PLANS == 'true' || (github.event_name == 'workflow_dispatch' && inputs.push != 'auto') }}
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          ENCRYPTION_KEY: ${{ secrets.ENCRYPTION_KEY }}
+          ATHLETE_USER_ID: ${{ secrets.ATHLETE_USER_ID }}
+          PUSH_MODE: ${{ inputs.push || 'auto' }}
+          PLAN_ID: ${{ inputs.plan_id }}
+        run: |
+          args=(--days 7)
+          if [ "$PUSH_MODE" = "dry-run" ]; then args+=(--dry-run); fi
+          if [ -n "$PLAN_ID" ]; then args+=(--id "$PLAN_ID"); fi
+          python -m filipides push-plan "${args[@]}"
