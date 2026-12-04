@@ -122,7 +122,13 @@ ORDER BY date DESC;
 COMMENT ON VIEW coach.wellness_trend IS 'Daily wellness with 7- and 60-day averages (over rows with data, not calendar days).';
 
 -- ── Plan vs. actual ──────────────────────────────────────────────────
-CREATE OR REPLACE VIEW coach.plan_vs_actual AS
+-- Only created if it does not exist: 004 extends it, and reapplying 002 must not overwrite it
+-- (Postgres does not allow dropping columns of a view with CREATE OR REPLACE).
+DO $do$
+BEGIN
+    IF to_regclass('coach.plan_vs_actual') IS NULL THEN
+        EXECUTE $v$
+CREATE VIEW coach.plan_vs_actual AS
 SELECT p.id,
        p.user_id,
        p.planned_date,
@@ -147,6 +153,9 @@ LEFT JOIN LATERAL (
     ORDER BY x.duration_sec DESC
     LIMIT 1
 ) a ON true
-ORDER BY p.planned_date DESC;
+ORDER BY p.planned_date DESC
+        $v$;
+    END IF;
+END $do$;
 
 COMMENT ON VIEW coach.plan_vs_actual IS 'Each planned workout with the longest activity of that day and sport, if any.';

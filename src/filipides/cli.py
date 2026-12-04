@@ -1,4 +1,4 @@
-"""CLI: python -m filipides {login,sync,wellness,probe,migrate,genkey}"""
+"""CLI: python -m filipides {login,sync,thresholds,wellness,push-plan,route,probe,migrate,genkey}"""
 import argparse
 import logging
 import sys
@@ -23,11 +23,21 @@ def cmd_login(_args) -> int:
 
 
 def cmd_sync(args) -> int:
-    from .sync import sync_activities, sync_wellness
+    from .sync import sync_activities, sync_thresholds, sync_wellness
 
-    print("activities:", sync_activities(days=args.days, with_splits=not args.no_splits))
+    print("activities:", sync_activities(days=args.days, with_splits=not args.no_splits,
+                                          force_splits=args.force_splits))
+    if not args.no_thresholds:
+        print("thresholds:", sync_thresholds())
     if not args.no_wellness:
         print("wellness:  ", sync_wellness(days=args.wellness_days))
+    return 0
+
+
+def cmd_thresholds(_args) -> int:
+    from .sync import sync_thresholds
+
+    print(sync_thresholds())
     return 0
 
 
@@ -35,6 +45,43 @@ def cmd_wellness(args) -> int:
     from .sync import sync_wellness
 
     print(sync_wellness(days=args.days))
+    return 0
+
+
+def cmd_push_plan(args) -> int:
+    from .sync import push_plans
+
+    res = push_plans(days=args.days, plan_id=args.id, dry_run=args.dry_run)
+    for line in res.pop("details"):
+        print(line)
+    print("summary:", res)
+    return 1 if res["failed"] else 0
+
+
+def cmd_route(args) -> int:
+    from . import db, routes
+
+    if args.route_cmd == "add":
+        print("added:", routes.add_route_file(args.file, name=args.name, notes=args.notes))
+    elif args.route_cmd == "list":
+        with db.connect() as conn:
+            rows = db.list_routes(conn, db.resolve_user_id(conn))
+        for r in rows:
+            gain = f"{r['elevation_gain_m']:.0f} m+" if r["elevation_gain_m"] is not None else "no elevation"
+            garmin = "in Garmin" if r["garmin_course_id"] else "local only"
+            print(f"{r['id']}  {r['name']}  {r['distance_km']:.1f} km  {gain}  [{r['source']}, {garmin}]")
+        if not rows:
+            print("No routes. Add one with `route add file.gpx` or fetch your Garmin ones with `route import-garmin`.")
+    elif args.route_cmd == "import-garmin":
+        res = routes.import_garmin_courses()
+        for line in res.pop("details"):
+            print(line)
+        print("summary:", res)
+        return 1 if res["failed"] else 0
+    elif args.route_cmd == "export":
+        print("saved to", routes.export_route(args.id, args.out))
+    elif args.route_cmd == "push":
+        print(routes.push_route(args.id))
     return 0
 
 
@@ -83,8 +130,34 @@ def main(argv=None) -> int:
                    help="History of N days. Without it: incremental since the last activity")
     p.add_argument("--wellness-days", type=int, default=7)
     p.add_argument("--no-splits", action="store_true")
+    p.add_argument("--force-splits", action="store_true",
+                   help="Download laps, running dynamics and stamina again for every activity in the window")
+    p.add_argument("--no-thresholds", action="store_true", help="Do not query the watch's thresholds and zones")
     p.add_argument("--no-wellness", action="store_true")
     p.set_defaults(fn=cmd_sync)
+
+    sub.add_parser("thresholds", help="Lactate threshold, threshold power and zones according to the watch").set_defaults(fn=cmd_thresholds)
+
+    p = sub.add_parser("push-plan", help="Sync plans with the watch (Garmin Connect): push new ones and propagate changes")
+    p.add_argument("--days", type=int, default=7, help="Plans from today to today+N days (default 7)")
+    p.add_argument("--id", default=None, help="A specific plan; if already uploaded, it is updated even if unchanged")
+    p.add_argument("--dry-run", action="store_true", help="Show what would be pushed, without touching Garmin")
+    p.set_defaults(fn=cmd_push_plan)
+
+    p = sub.add_parser("route", help="GPX routes: add, list, import from Garmin, export, push")
+    rsub = p.add_subparsers(dest="route_cmd", required=True)
+    r = rsub.add_parser("add", help="Store a GPX in the route library")
+    r.add_argument("file")
+    r.add_argument("--name", default=None, help="Name (defaults to the file name)")
+    r.add_argument("--notes", default=None)
+    rsub.add_parser("list", help="List the stored routes")
+    rsub.add_parser("import-garmin", help="Fetch the routes (courses) you already have in Garmin Connect")
+    r = rsub.add_parser("export", help="Export a route to a GPX file")
+    r.add_argument("id")
+    r.add_argument("out")
+    r = rsub.add_parser("push", help="Upload a route to Garmin Connect without attaching it to a plan")
+    r.add_argument("id")
+    p.set_defaults(fn=cmd_route)
 
     p = sub.add_parser("wellness", help="Daily wellness only")
     p.add_argument("--days", type=int, default=7)
