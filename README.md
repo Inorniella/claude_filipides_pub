@@ -10,6 +10,21 @@ Garmin Connect ──(garminconnect)──▶ Supabase Postgres ◀──(MCP)�
 GitHub Actions (daily + button)    `coach.*` views + `planned_workouts` table
 ```
 
+**Why this one?** Your data lives in your own Postgres (not a local SQLite file), Claude reads ready-made `coach.*` views and writes the plan to `planned_workouts`, and changes to a plan reach your watch on their own (workouts, dates, GPX routes), with shoe mileage and the watch's own thresholds on top.
+
+## Quick start
+
+```bash
+pip install -e .
+cp .env.example .env            # set DATABASE_URL (your Supabase session-pooler string)
+python -m filipides genkey      # put the output in .env as ENCRYPTION_KEY
+python -m filipides migrate
+python -m filipides login       # asks for your Garmin MFA code
+python -m filipides sync --days 60
+```
+
+Then connect Claude with the Supabase MCP and paste [`docs/claude-project-instructions.md`](docs/claude-project-instructions.md) into your project. Details and daily automation with GitHub Actions: see [Setup](#setup).
+
 The schema (`users`, `activities`, `splits`, `wellness_log`, `user_sessions`, `sync_log`, `planned_workouts`, `routes`, `shoes`, `athlete_thresholds`) is created by the migrations in `migrations/`. It is a single-athlete design: one row in `users`.
 
 > **Unofficial.** Garmin has no public API for personal use. This project uses [`garminconnect`](https://github.com/cyberjunky/python-garminconnect), which is unofficial and can break whenever Garmin changes its login. Use it at your own risk and respect Garmin's terms of service.
