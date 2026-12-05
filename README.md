@@ -108,6 +108,13 @@ The views live in the `coach` schema, which the Supabase REST API does not expos
 - If you lose or change `ENCRYPTION_KEY`, the stored session can no longer be decrypted; just run `login` again.
 - Your training and health data is personal. Think twice before pointing a third-party tool at this database.
 
+## What this is (and is not)
+
+- **Unofficial.** It is not made, endorsed or supported by Garmin. It uses the community library [`garminconnect`](https://github.com/cyberjunky/python-garminconnect), which talks to Garmin Connect the way the web app does; Garmin can change that at any time and break it.
+- **Your data stays yours.** It goes from Garmin to *your* Supabase project. There is no server run by this project and no telemetry.
+- **A bridge, not an app.** There is no web UI: the "interface" is Claude plus the `coach.*` views. It does not replace Garmin Connect, your watch or a human coach, and the plans Claude writes are suggestions to review, not medical advice.
+- **Running and cycling only** are pushed to the watch (see [Pushing plans to the watch](#pushing-plans-to-the-watch)).
+
 ## Known limitations
 
 - The database is accessed with `pg8000` (pure Python) instead of `psycopg`, because on some Windows machines with Smart App Control the native psycopg DLL gets blocked. By default the connection is encrypted without verifying the certificate, like libpq with `sslmode=require`; to verify it, set `DATABASE_SSLMODE=verify-full`.
@@ -116,6 +123,14 @@ The views live in the `coach` schema, which the Supabase REST API does not expos
 - Supabase's free plan pauses a project after a week of inactivity; the daily job keeps it active.
 - `acwr_daily` and `load_approx` are approximations (Garmin's training_load or activity minutes), not TSS or TRIMP.
 - Pushing workouts, routes and the schedule/update/removal calls are verified against a simulated Garmin client and the `garminconnect` signatures, not against every account and watch model. The exact field names for laps, stamina and zones are parsed defensively; if something comes back empty, the raw response is in `activities.detail_json`, `activities.splits_json` and `athlete_thresholds.raw`.
+
+## Examples
+
+See [`examples/`](examples/): a sample plan to insert, and what a conversation with Claude looks like.
+
+## Contributing
+
+Issues and PRs are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Tests
 
