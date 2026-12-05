@@ -2,6 +2,8 @@
 
 Download your Garmin data into Supabase and let Claude (a training project on claude.ai, or Claude Code) read it, write your training plan and push it to your watch.
 
+**Sync + planning + push to your watch, in one open-source repo.** Most Garmin tools cover only one of these; this one closes the loop.
+
 ```
 Garmin Connect ──(garminconnect)──▶ Supabase Postgres ◀──(MCP)── Claude
    ▲        ▲                                │
