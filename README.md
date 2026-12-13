@@ -1,6 +1,6 @@
 # claude-filipides
 
-Download your Garmin data into Supabase and let Claude (a training project on claude.ai, or Claude Code) read it, write your training plan and push it to your watch.
+Download your Garmin data into Supabase and let Claude (a training project on claude.ai, or Claude Code) read it, write your training plan and push it to your watch. ChatGPT can take Claude's place too: see [docs/chatgpt.md](docs/chatgpt.md) (not tested yet).
 
 **Sync + planning + push to your watch, in one open-source repo.** Most Garmin tools cover only one of these; this one closes the loop.
 
@@ -25,7 +25,7 @@ python -m filipides login       # asks for your Garmin MFA code
 python -m filipides sync --days 60
 ```
 
-Then connect Claude with the Supabase MCP and paste [`docs/claude-project-instructions.md`](docs/claude-project-instructions.md) into your project. Details and daily automation with GitHub Actions: see [Setup](#setup).
+Then connect Claude with the Supabase MCP and paste [`docs/coach-instructions.md`](docs/coach-instructions.md) into your project. Details and daily automation with GitHub Actions: see [Setup](#setup).
 
 The schema (`users`, `activities`, `splits`, `wellness_log`, `user_sessions`, `sync_log`, `planned_workouts`, `routes`, `shoes`, `athlete_thresholds`) is created by the migrations in `migrations/`. It is a single-athlete design: one row in `users`.
 
@@ -59,6 +59,8 @@ The schema (`users`, `activities`, `splits`, `wellness_log`, `user_sessions`, `s
 | `python -m filipides route list` | List the routes (distance, elevation, whether it is in Garmin) |
 | `python -m filipides route export <id> out.gpx` | Download a route as GPX |
 | `python -m filipides route push <id>` | Upload a route to Garmin without attaching it to a plan |
+| `python -m filipides export [--format json] [--weeks N] [--out file]` | Summary of the `coach.*` views to paste into a chat assistant |
+| `python -m filipides import-plan plan.json [--source chatgpt] [--dry-run]` | Validate and insert into `planned_workouts` a JSON plan an assistant returned |
 | `python -m filipides probe` | Diagnostics: shape of what Garmin returns (no values) |
 | `python -m filipides migrate [--only 002]` | Apply migrations |
 | `python -m filipides genkey` | Generate an `ENCRYPTION_KEY` |
@@ -81,7 +83,7 @@ Runs are idempotent: rerunning a day does not duplicate anything, and if Garmin 
   Plans dated in the past are never touched. If you delete a workout by hand in Garmin Connect, it is created again on the next pass. Plans pushed with v0.3/v0.4 have no fingerprint: the first time they are updated once and recorded.
 - In GitHub Actions pushing is off by default: create the repository variable `PUSH_PLANS=true` so the daily job runs it after the sync. Without the variable, the *Run workflow* button can also launch it: choose `push = now` (push and propagate changes), `push = dry-run` (only show what it would do) or give a `plan_id` to force a specific one.
 - It needs migration 006 (`python -m filipides migrate`) **before** the workflow runs with this code.
-- The format of `structure` is described in `docs/claude-project-instructions.md` and in the header of `src/filipides/workouts.py`.
+- The format of `structure` is described in `docs/coach-instructions.md` and in the header of `src/filipides/workouts.py`.
 
 ## GPX routes
 
@@ -97,7 +99,8 @@ The workout and the route are separate in Garmin: on the watch, pick the route u
 
 ## Connecting Claude
 
-- **Supabase MCP (the simple way).** Connect it to this project and paste `docs/claude-project-instructions.md` into your Claude project's instructions. It connects with full project permissions: use it only with your own account and scope it to this project.
+- **Supabase MCP (the simple way).** Connect it to this project and paste `docs/coach-instructions.md` (Base + Variant A) into your Claude project's instructions. It connects with full project permissions: use it only with your own account and scope it to this project.
+- **ChatGPT, or any assistant without a database connection.** `python -m filipides export` prints the `coach.*` summary to paste into a chat, and `python -m filipides import-plan plan.json` loads the JSON plan it answers with. Details, and what is still untested, in [docs/chatgpt.md](docs/chatgpt.md).
 - **Least privilege.** Apply migration 003, set a password for `claude_planner` and use a Postgres MCP server with that role: it reads the views and only writes to `planned_workouts`, `shoes` and `activities.shoe_id`.
 
 The views live in the `coach` schema, which the Supabase REST API does not expose, and every table has RLS enabled with no public policies.

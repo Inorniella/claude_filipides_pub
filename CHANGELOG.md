@@ -2,6 +2,20 @@
 
 Semantic versioning. Each version lists the migrations it includes; apply them with `python -m filipides migrate`.
 
+## [0.8.0]
+
+Works with ChatGPT (and any assistant), not only Claude. No migrations.
+
+### Added
+- `python -m filipides export [--format md|json] [--weeks N] [--out FILE]`: a summary of the `coach.*` views to paste into a chat assistant that has no database connection.
+- `python -m filipides import-plan FILE [--source NAME] [--dry-run]`: validates the JSON plan an assistant returns (same builder and rules as `push-plan`, every problem listed at once) and inserts it into `planned_workouts`. Nothing is written unless the whole file is valid; sessions already loaded are skipped, so rerunning does not duplicate.
+- `docs/chatgpt.md`: the three ways to use ChatGPT (paste an export, load its plan, MCP) and what is still unverified, in particular whether ChatGPT can write through MCP on each plan. **Not tested with ChatGPT yet.**
+- `examples/sample-plan.json`.
+
+### Changed
+- `docs/claude-project-instructions.md` is now `docs/coach-instructions.md`, split into a base block plus Variant A (database access) and Variant B (export and `import-plan`). The old path stays as a short pointer so existing links keep working.
+- `planned_workouts.created_by` keeps its default `claude` (no migration, nothing reads it); `import-plan` sets it from `--source`, and Variant A tells ChatGPT to use `chatgpt`.
+
 ## [0.7.1]
 
 Impact load and grade-adjusted pace as columns. Includes migration 009.

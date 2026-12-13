@@ -1,4 +1,4 @@
-"""CLI: python -m filipides {login,sync,thresholds,wellness,push-plan,route,probe,migrate,genkey}"""
+"""CLI: python -m filipides {login,sync,thresholds,wellness,push-plan,route,export,import-plan,probe,migrate,genkey}"""
 import argparse
 import logging
 import sys
@@ -85,6 +85,35 @@ def cmd_route(args) -> int:
     return 0
 
 
+def cmd_export(args) -> int:
+    from .exchange import export_text
+
+    text = export_text(fmt=args.format, weeks=args.weeks)
+    if args.out:
+        Path(args.out).write_text(text, encoding="utf-8")
+        print("saved to", args.out)
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
+def cmd_import_plan(args) -> int:
+    from .exchange import PlanImportError, import_plan
+
+    text = sys.stdin.read() if args.file == "-" else Path(args.file).read_text(encoding="utf-8")
+    try:
+        res = import_plan(text, source=args.source, dry_run=args.dry_run)
+    except PlanImportError as exc:
+        print("The plan was not imported. Fix these and try again (nothing was written):", file=sys.stderr)
+        for line in exc.problems:
+            print(f"- {line}", file=sys.stderr)
+        return 1
+    for line in res.pop("details"):
+        print(line)
+    print("summary:", res)
+    return 0
+
+
 def cmd_probe(args) -> int:
     """Diagnostics: what Garmin returns for a given day, showing structure only."""
     import json
@@ -158,6 +187,19 @@ def main(argv=None) -> int:
     r = rsub.add_parser("push", help="Upload a route to Garmin Connect without attaching it to a plan")
     r.add_argument("id")
     p.set_defaults(fn=cmd_route)
+
+    p = sub.add_parser("export", help="Summary of the coach.* views (Markdown or JSON) to paste into a chat assistant")
+    p.add_argument("--format", choices=("md", "json"), default="md")
+    p.add_argument("--weeks", type=int, default=None, help="Weeks of weekly load to include (default 8)")
+    p.add_argument("--out", default=None, help="Write to this file instead of the screen")
+    p.set_defaults(fn=cmd_export)
+
+    p = sub.add_parser("import-plan", help="Insert into planned_workouts the JSON plan an assistant returned")
+    p.add_argument("file", help="JSON file, or - to read it from standard input")
+    p.add_argument("--source", default="import",
+                   help="Value for planned_workouts.created_by (e.g. chatgpt); default import")
+    p.add_argument("--dry-run", action="store_true", help="Validate and show what would be inserted, writing nothing")
+    p.set_defaults(fn=cmd_import_plan)
 
     p = sub.add_parser("wellness", help="Daily wellness only")
     p.add_argument("--days", type=int, default=7)

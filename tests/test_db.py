@@ -432,3 +432,23 @@ def test_past_plans_are_never_touched(conn, monkeypatch):
     res = sync.push_plans()
     assert (res["checked"], res["updated"], res["removed"], res["rescheduled"]) == (0, 0, 0, 0), res
     assert not fake.updated and not fake.deleted
+
+
+def test_import_plan_and_export(conn):
+    import json
+
+    from filipides.exchange import PlanImportError, export_text, import_plan
+
+    plan = json.dumps({"workouts": [
+        {"planned_date": "2030-01-10", "title": "Easy run", "session_type": "easy",
+         "structure": {"steps": [{"type": "run", "duration_min": 40, "target_hr": "140-150"}]}}]})
+    assert import_plan(plan, source="chatgpt", dry_run=True)["inserted"] == 1
+    assert conn.execute("SELECT count(*) AS n FROM planned_workouts").fetchone()["n"] == 0
+    assert import_plan(plan, source="chatgpt")["inserted"] == 1
+    assert import_plan(plan, source="chatgpt")["skipped"] == 1  # same file again: nothing duplicated
+    row = conn.execute("SELECT created_by, status, structure FROM planned_workouts").fetchone()
+    assert row["created_by"] == "chatgpt" and row["status"] == "planned"
+    with pytest.raises(PlanImportError, match="does not exist in shoes"):
+        import_plan(json.dumps([{"planned_date": "2030-01-11", "title": "X",
+                                 "shoe_id": "123e4567-e89b-12d3-a456-426614174000"}]))
+    assert "Easy run" in export_text("md") and "Easy run" in export_text("json")
