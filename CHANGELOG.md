@@ -2,7 +2,7 @@
 
 Semantic versioning. Each version lists the migrations it includes; apply them with `python -m filipides migrate`.
 
-## [0.8.0]
+## [0.8.0] - 2026-12-13
 
 Works with ChatGPT (and any assistant), not only Claude. No migrations.
 
