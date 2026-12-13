@@ -1,5 +1,5 @@
 -- Synthetic example: three sessions for one week. Replace the user id and dates.
--- `structure` format: see docs/claude-project-instructions.md.
+-- `structure` format: see docs/coach-instructions.md.
 INSERT INTO planned_workouts
   (user_id, planned_date, sport, title, description, status, structure)
 SELECT u.id, d.planned_date, 'running', d.title, d.description, 'planned', d.structure::jsonb

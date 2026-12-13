@@ -1,0 +1,13 @@
+{"workouts": [
+  {"planned_date": "2026-12-15", "sport": "running", "session_type": "easy", "title": "Easy run",
+   "description": "Conversational pace, flat.", "target_duration_min": 45,
+   "structure": {"steps": [{"type": "run", "duration_min": 45, "target_hr_zone": 2}]}},
+  {"planned_date": "2026-12-17", "sport": "running", "session_type": "intervals", "title": "6 x 1 km intervals",
+   "description": "Warm up, 6 repetitions, cool down.",
+   "structure": {"steps": [
+     {"type": "warmup", "duration_min": 15},
+     {"type": "repeat", "times": 6, "steps": [
+       {"type": "interval", "distance_m": 1000, "target_pace": "4:05-4:15"},
+       {"type": "recovery", "duration_min": 2}]},
+     {"type": "cooldown", "duration_min": 10}]}}
+]}
