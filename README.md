@@ -1,6 +1,6 @@
 # claude-filipides
 
-Download your Garmin data into Supabase and let Claude (a training project on claude.ai, or Claude Code) read it, write your training plan and push it to your watch. ChatGPT can take Claude's place too: see [docs/chatgpt.md](docs/chatgpt.md) (run end to end once: it read the data over MCP, wrote a plan, `import-plan` loaded it and `push-plan` sent it to Garmin).
+Download your Garmin data into Supabase and let Claude (a training project on claude.ai, or Claude Code) read it, write your training plan and push it to your watch. ChatGPT can take Claude's place too: see [docs/chatgpt.md](docs/chatgpt.md) (run end to end once: it read the data over MCP, wrote a plan that ended up in the database, and `push-plan` sent it to Garmin).
 
 **Sync + planning + push to your watch, in one open-source repo.** Most Garmin tools cover only one of these; this one closes the loop.
 

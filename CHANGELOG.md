@@ -13,7 +13,7 @@ Strength and HIIT sessions (Body Pump...) in the sync and the analysis, and manu
 - Sync Garmin workflow: new `push_days` input (default 7) to choose the window of the push-plan step from the Run workflow button. The daily schedule is unchanged.
 
 ### Verified
-- Run end to end with ChatGPT (see `docs/chatgpt.md`): read over MCP, plan loaded with `import-plan`, running and cycling workouts pushed to Garmin Connect. ChatGPT writing to the database through MCP on its own is still unverified.
+- Run end to end with ChatGPT (see `docs/chatgpt.md`): read over MCP, plan stored in `planned_workouts` with `created_by = 'chatgpt'`, running and cycling workouts pushed to Garmin Connect. The route the plan took into the database (a direct write through MCP, as reported, or `import-plan --source chatgpt`) cannot be told apart from the rows alone.
 
 ### Limitations
 - A manual session has no `training_load`: `coach.weekly_load` and the ACWR use its minutes, which are not on the same scale as Garmin's load. Time (`coach.weekly_training_time`) is exact.
