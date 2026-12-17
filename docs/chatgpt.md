@@ -2,7 +2,7 @@
 
 The Python code does not depend on Claude: it syncs Garmin to Supabase and pushes plans to the watch. Only the assistant on top is replaceable. There are three ways to put ChatGPT there, from least to most setup.
 
-> **Status: not tested with ChatGPT yet.** `export` and `import-plan` are covered by automated tests (parsing, validation, the database round trip), but nobody has run the full loop with ChatGPT. Treat this page as a guide to try, not as a promise, and tell us in an issue what worked.
+> **Status: run end to end once (December 2026).** ChatGPT read the training data from Supabase over MCP (read access confirmed), wrote a five-day plan (three runs, one bike ride, one Body Pump class), `import-plan --dry-run --source chatgpt` accepted all five as valid, and the five rows ended up in `planned_workouts` with `created_by = 'chatgpt'` and one shared creation timestamp. After that, `push-plan` uploaded and scheduled the four running and cycling workouts on Garmin Connect and left the strength class as a plan, as documented. What the data cannot show: whether the rows went in through a direct write over MCP (as reported by the person running it) or through `import-plan --source chatgpt`, which leaves the same `created_by` and, being one transaction, the same timestamp. If you rely on MCP writes, check it on your own account (see below), and whether it works the same on every ChatGPT plan. `export` and `import-plan` are also covered by automated tests. Tell us in an issue what worked for you.
 
 ## 1. ChatGPT reads, you paste (no connection)
 
@@ -41,11 +41,12 @@ python -m filipides import-plan plan.json --source chatgpt             # insert
 - Validation uses the same builder as `push-plan`, so a plan that imports can also be pushed. Every problem is listed at once, with its workout number; paste that list back into the chat and ChatGPT can correct it. Nothing is written unless the whole file is valid.
 - A code fence around the JSON is fine. `-` reads from standard input.
 - Sessions already loaded (same date, sport and title, still `planned`) are skipped, so rerunning the same file does not duplicate anything. To change a loaded plan, edit it in the database (or mark it `skipped`) and import the new one.
-- `push-plan` is unchanged: after the import, the next run sends the plans to the watch.
+- `push-plan` is unchanged: after the import, the next run sends the plans to the watch. The daily job only looks 7 days ahead; to push a plan written further out, run the *Sync Garmin* workflow by hand with a larger `push_days` (for example 14).
+- Strength plans (Body Pump...) are accepted and stored, but not sent to the watch: the importer says so for each one.
 
 ## 3. ChatGPT connected to Supabase (MCP)
 
-ChatGPT only accepts **remote** MCP servers, and the Supabase one is remote, so the connection is possible in principle. Whether ChatGPT may **write** with it depends on your plan, and the sources disagree:
+Reading works (verified, see the status above). ChatGPT only accepts **remote** MCP servers, and the Supabase one is remote, so the connection is possible in principle. Whether ChatGPT may **write** with it depends on your plan, and the sources disagree:
 
 - OpenAI's [help page](https://help.openai.com/en/articles/12584461-developer-mode-and-full-mcp-connectors-in-chatgpt) places full MCP support, with write actions, on Business and Enterprise/Edu workspaces, and requires an admin to enable developer mode.
 - OpenAI's [developer docs](https://developers.openai.com/api/docs/guides/developer-mode) say developer mode supports read and write tools, without mentioning plans.

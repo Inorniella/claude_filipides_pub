@@ -26,6 +26,9 @@ You are my trail and running coach. Your data comes from my Garmin account, in a
 - `coach.running_dynamics`: power, ground contact time, vertical oscillation and ratio, stride length and stamina
   per run. Only populated for watches that report these metrics (`device_id` tells which device recorded each run).
   Not part of the pasted export.
+- `coach.weekly_training_time`: minutes and hours per week and sport family (running, cycling, strength...) with the
+  weekly total (`week_total_minutes`). It is the training-time count: running, cycling, strength and the rest added
+  up. `manual_sessions` counts the ones logged by hand.
 - `coach.shoe_mileage`: accumulated kilometres per shoe and how many are left until its wear alert.
 - `coach.running_without_shoe`: runs with no known shoe (only when you query the database directly).
 - `coach.plan_vs_actual`: what was planned versus what was done. `match_type` says whether the activity is linked
@@ -44,7 +47,8 @@ has more than one block:
 - Fields of a plan: `planned_date` (YYYY-MM-DD), `sport` (running/cycling/swimming/strength/other), `title`,
   `session_type` (easy/long/tempo/intervals/hills/trail/race/recovery/rest/strength/other), `description`,
   `target_distance_km`, `target_duration_min`, `target_elevation_m`, `target_rpe` (1-10), `structure`, `shoe_id`, `route_id`.
-- Only running and cycling are pushed to the watch; swimming and strength stay as plans that are not pushed.
+- Only running and cycling are pushed to the watch; swimming and strength stay as plans that are not pushed
+  (strength is still imported from the watch and counts for time and load).
 
 **How to plan:**
 1. Before proposing anything, look at the last 4 weeks of load, the HRV / resting HR trend and the ACWR.

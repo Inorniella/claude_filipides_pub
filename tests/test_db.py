@@ -434,6 +434,77 @@ def test_past_plans_are_never_touched(conn, monkeypatch):
     assert not fake.updated and not fake.deleted
 
 
+# ── Strength and HIIT (migration 010) ────────────────────────────────────────
+def _garmin_strength(i="500", minutes=40, day="2026-12-16", hour="19:00:00"):
+    from filipides.garmin import normalize_activity
+    return normalize_activity({"activityId": i, "startTimeLocal": f"{day} {hour}",
+                               "activityType": {"typeKey": "strength_training"},
+                               "duration": minutes * 60, "averageHR": 120})
+
+
+def test_manual_session_is_idempotent_and_counts_time(conn):
+    from filipides import db
+    db.resolve_user_id(conn)
+    when = dt.datetime(2026, 12, 16, 19, 0)
+    a = db.log_manual_session(conn, "strength", 40, when, "PAM")
+    b = db.log_manual_session(conn, "strength", 45, when, "PAM")  # fixes the duration, no duplicate
+    assert a == b
+    row = conn.execute("SELECT source, sport, duration_sec, name FROM activities").fetchone()
+    assert (row["source"], row["sport"], row["duration_sec"], row["name"]) == ("manual", "strength_training", 2700, "PAM")
+    week = conn.execute("SELECT sport_family, minutes, week_total_minutes, manual_sessions "
+                        "FROM coach.weekly_training_time").fetchone()
+    assert (week["sport_family"], int(week["minutes"]), int(week["week_total_minutes"]), week["manual_sessions"]) \
+        == ("strength", 45, 45, 1)
+
+
+def test_manual_session_rejects_bad_input(conn):
+    import pytest
+    from filipides import db
+    db.resolve_user_id(conn)
+    with pytest.raises(Exception):
+        db.log_manual_session(conn, "yoga", 40)
+    conn.rollback()
+    with pytest.raises(Exception):
+        db.log_manual_session(conn, "strength", 0)
+
+
+def test_manual_session_links_to_strength_plan(conn):
+    from filipides import db
+    uid = db.resolve_user_id(conn)
+    conn.execute("INSERT INTO planned_workouts (user_id, planned_date, sport, title, status) "
+                 "VALUES (%s, '2026-12-16', 'strength', 'Gym: Body Pump', 'planned')", (uid,))
+    db.log_manual_session(conn, "strength", 40, dt.datetime(2026, 12, 16, 19, 0))
+    assert db.link_planned_activities(conn) == 1
+    plan = conn.execute("SELECT status, activity_id FROM planned_workouts").fetchone()
+    assert plan["status"] == "done" and plan["activity_id"] is not None
+
+
+def test_garmin_session_absorbs_manual_one(conn):
+    from filipides import db
+    uid = db.resolve_user_id(conn)
+    conn.execute("INSERT INTO planned_workouts (user_id, planned_date, sport, title, status) "
+                 "VALUES (%s, '2026-12-16', 'strength', 'Gym: Body Pump', 'planned')", (uid,))
+    manual = db.log_manual_session(conn, "strength", 40, dt.datetime(2026, 12, 16, 19, 0), rpe=8, notes="hard")
+    db.link_planned_activities(conn)  # the plan ends up linked to the manual one
+    garmin_id, _ = db.upsert_activity(conn, uid, _garmin_strength(minutes=38))
+    assert db.absorb_manual_sessions(conn) == 1
+    rows = conn.execute("SELECT id, source, rpe, user_notes FROM activities").fetchall()
+    assert len(rows) == 1 and rows[0]["source"] == "garmin" and str(rows[0]["id"]) == garmin_id
+    assert rows[0]["rpe"] == 8 and rows[0]["user_notes"] == "hard"  # inherits what was logged by hand
+    assert str(conn.execute("SELECT activity_id FROM planned_workouts").fetchone()["activity_id"]) == garmin_id
+    assert str(manual) != garmin_id
+
+
+def test_manual_session_stays_when_garmin_one_is_different(conn):
+    from filipides import db
+    uid = db.resolve_user_id(conn)
+    db.log_manual_session(conn, "strength", 40, dt.datetime(2026, 12, 16, 19, 0))
+    db.upsert_activity(conn, uid, _garmin_strength(minutes=10))  # 10 vs 40 min: another session
+    db.upsert_activity(conn, uid, _garmin_strength("501", 40, day="2026-12-17"))  # another day
+    assert db.absorb_manual_sessions(conn) == 0
+    assert conn.execute("SELECT count(*) AS n FROM activities").fetchone()["n"] == 3
+
+
 def test_import_plan_and_export(conn):
     import json
 

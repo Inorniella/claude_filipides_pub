@@ -84,9 +84,11 @@ def sync_activities(days: int | None = None, with_splits: bool = True, force_spl
         with db.connect() as conn:
             db.log_sync(conn, user_id, mode, from_date, fetched, new, splits_saved,
                         round(time.time() - started, 1), status, error)
+    merged = absorb_manual_sessions()
     linked = link_plans()
     return {"mode": mode, "from": from_date, "fetched": fetched, "new": new, "splits": splits_saved,
-            "detail_downloaded": extras, "with_stamina": stamina_found, "plans_linked": linked}
+            "detail_downloaded": extras, "with_stamina": stamina_found, "manual_merged": merged,
+            "plans_linked": linked}
 
 
 def sync_thresholds() -> dict:
@@ -116,6 +118,20 @@ def sync_thresholds() -> dict:
         return {"saved": False, "reason": f"error: {str(exc)[:200]}"}
     finally:
         _persist_refreshed_token(user_id, client)
+
+
+def absorb_manual_sessions() -> int | None:
+    """Merge manually logged sessions with the ones that already arrived from the watch. None if 010 is missing.
+
+    Runs before linking plans, so the plan ends up pointing at the Garmin session. A failure here
+    must not take down the sync.
+    """
+    try:
+        with db.connect() as conn:
+            return db.absorb_manual_sessions(conn)
+    except Exception as exc:
+        logger.warning("Could not merge manual sessions (is migration 010 missing?): %s", str(exc)[:200])
+        return None
 
 
 def link_plans() -> int | None:

@@ -307,6 +307,23 @@ def log_sync(conn, user_id: str, mode: str, from_date: str, fetched: int, new: i
 
 
 # ── Plan ↔ activity (migration 004) ─────────────────────────────────────────
+# ── Strength / HIIT sessions (migration 010) ────────────────────────────────
+def log_manual_session(conn, sport: str, minutes: int, at=None, name: str | None = None,
+                       avg_hr: int | None = None, rpe: int | None = None, notes: str | None = None) -> str:
+    """Log a session recorded without the watch (strength, hiit or cardio). Returns the activity id."""
+    row = conn.execute(
+        "SELECT coach.log_manual_session(%s, %s, %s, %s, %s, %s, %s) AS id",
+        (sport, minutes, at, name, avg_hr, rpe, notes),
+    ).fetchone()
+    return str(row["id"])
+
+
+def absorb_manual_sessions(conn) -> int:
+    """Merge manual sessions with the Garmin one of the same day. Returns how many."""
+    row = conn.execute("SELECT coach.absorb_manual_sessions() AS n").fetchone()
+    return int(row["n"] or 0)
+
+
 def link_planned_activities(conn) -> int:
     """Link plans without an activity to the same-day, same-sport activity. Returns how many."""
     row = conn.execute("SELECT coach.link_planned_activities() AS n").fetchone()
