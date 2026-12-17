@@ -22,6 +22,10 @@ on:
         type: choice
         options: [auto, dry-run, now]
         default: auto
+      push_days:
+        description: "Plans to the watch: window from today to today+N days (empty = 7)"
+        required: false
+        default: "7"
       plan_id:
         description: "UUID of a specific plan to force its update on the watch (optional)"
         required: false
@@ -67,8 +71,9 @@ jobs:
           ATHLETE_USER_ID: ${{ secrets.ATHLETE_USER_ID }}
           PUSH_MODE: ${{ inputs.push || 'auto' }}
           PLAN_ID: ${{ inputs.plan_id }}
+          PUSH_DAYS: ${{ inputs.push_days || '7' }}
         run: |
-          args=(--days 7)
+          args=(--days "$PUSH_DAYS")
           if [ "$PUSH_MODE" = "dry-run" ]; then args+=(--dry-run); fi
           if [ -n "$PLAN_ID" ]; then args+=(--id "$PLAN_ID"); fi
           python -m filipides push-plan "${args[@]}"
