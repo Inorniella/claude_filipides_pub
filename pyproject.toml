@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "claude-filipides"
 version = "0.9.0"
-description = "Garmin -> Supabase, so Claude can plan your training"
+description = "Garmin -> Supabase, so Claude or ChatGPT can plan your training"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"

@@ -1,18 +1,18 @@
 # claude-filipides
 
-Download your Garmin data into Supabase and let Claude (a training project on claude.ai, or Claude Code) read it, write your training plan and push it to your watch. ChatGPT can take Claude's place too: see [docs/chatgpt.md](docs/chatgpt.md) (run end to end once: it read the data over MCP, wrote a plan that ended up in the database, and `push-plan` sent it to Garmin).
+Download your Garmin data into Supabase and let an AI assistant read it, write your training plan and push it to your watch. It works with Claude (a training project on claude.ai, or Claude Code) and with ChatGPT; for ChatGPT see [docs/chatgpt.md](docs/chatgpt.md) (run end to end once: it read the data over MCP, wrote a plan that ended up in the database, and `push-plan` sent it to Garmin).
 
 **Sync + planning + push to your watch, in one open-source repo.** Most Garmin tools cover only one of these; this one closes the loop.
 
 ```
-Garmin Connect ──(garminconnect)──▶ Supabase Postgres ◀──(MCP)── Claude
+Garmin Connect ──(garminconnect)──▶ Supabase Postgres ◀──(MCP)── Claude / ChatGPT
    ▲        ▲                                │
    │        └── push-plan (workouts, routes) │
    │                                         ▼
 GitHub Actions (daily + button)    `coach.*` views + `planned_workouts` table
 ```
 
-**Why this one?** Your data lives in your own Postgres (not a local SQLite file), Claude reads ready-made `coach.*` views and writes the plan to `planned_workouts`, and changes to a plan reach your watch on their own (workouts, dates, GPX routes), with shoe mileage and the watch's own thresholds on top.
+**Why this one?** Your data lives in your own Postgres (not a local SQLite file), your assistant (Claude or ChatGPT) reads ready-made `coach.*` views and writes the plan to `planned_workouts`, and changes to a plan reach your watch on their own (workouts, dates, GPX routes), with shoe mileage and the watch's own thresholds on top.
 
 ## Quick start
 
@@ -25,7 +25,7 @@ python -m filipides login       # asks for your Garmin MFA code
 python -m filipides sync --days 60
 ```
 
-Then connect Claude with the Supabase MCP and paste [`docs/coach-instructions.md`](docs/coach-instructions.md) into your project. Details and daily automation with GitHub Actions: see [Setup](#setup).
+Then connect your assistant (Claude or ChatGPT) with the Supabase MCP and paste [`docs/coach-instructions.md`](docs/coach-instructions.md) into your project. Details and daily automation with GitHub Actions: see [Setup](#setup).
 
 The schema (`users`, `activities`, `splits`, `wellness_log`, `user_sessions`, `sync_log`, `planned_workouts`, `routes`, `shoes`, `athlete_thresholds`) is created by the migrations in `migrations/`. It is a single-athlete design: one row in `users`.
 
@@ -89,7 +89,7 @@ Runs are idempotent: rerunning a day does not duplicate anything, and if Garmin 
 
 ## GPX routes
 
-Routes are stored in the `routes` table (full GPX, with distance, elevation and start point computed). To assign one to a session, put its `id` in `planned_workouts.route_id`; Claude sees them in `coach.routes`. When `push-plan` runs, the route is uploaded to Garmin Connect as a *course* if it was not there yet (only once, even if you use it in many plans) and its ID is kept in `routes.garmin_course_id` and `planned_workouts.garmin_course_id`. If the plan has no steps or targets, the route's distance is used as the workout target.
+Routes are stored in the `routes` table (full GPX, with distance, elevation and start point computed). To assign one to a session, put its `id` in `planned_workouts.route_id`; the assistant sees them in `coach.routes`. When `push-plan` runs, the route is uploaded to Garmin Connect as a *course* if it was not there yet (only once, even if you use it in many plans) and its ID is kept in `routes.garmin_course_id` and `planned_workouts.garmin_course_id`. If the plan has no steps or targets, the route's distance is used as the workout target.
 
 The workout and the route are separate in Garmin: on the watch, pick the route under *Navigation → Courses* and the workout under *Training* (or from the calendar). Whether an uploaded route reaches the watch depends on the model; if it does not show up, send it from the Garmin Connect app.
 
@@ -98,11 +98,11 @@ The workout and the route are separate in Garmin: on the watch, pick the route u
 - `sync` stores, for each activity, max and normalized power, ground contact time, vertical oscillation and ratio, stride length, stamina (start, end, minimum), impact load and grade-adjusted pace, plus the raw Garmin responses (`detail_json`, `splits_json`) so you can re-parse without asking Garmin again. Which fields exist depends on the watch (and on a sensor for some of them).
 - Strength and HIIT classes (Body Pump...) are imported with time, heart rate, calories and Garmin's load, but no distance or pace. `coach.weekly_training_time` adds up the minutes per week and sport family. If a class was not recorded, `log-session` logs it by hand and the sync merges it with the watch's session if that arrives later (migration 010).
 - `athlete_thresholds` keeps the history of the lactate threshold, threshold power, max HR, VO2max and zones the watch calculates; `coach.athlete_thresholds` shows it with the most recent row first.
-- `shoes` tracks the kilometres of each pair (`coach.shoe_mileage`) and `coach.running_without_shoe` lists runs with no known shoe, so Claude can ask which one you used.
+- `shoes` tracks the kilometres of each pair (`coach.shoe_mileage`) and `coach.running_without_shoe` lists runs with no known shoe, so the assistant can ask which one you used.
 
-## Connecting Claude
+## Connecting Claude or ChatGPT
 
-- **Supabase MCP (the simple way).** Connect it to this project and paste `docs/coach-instructions.md` (Base + Variant A) into your Claude project's instructions. It connects with full project permissions: use it only with your own account and scope it to this project.
+- **Supabase MCP (the simple way).** Connect it to this project and paste `docs/coach-instructions.md` (Base + Variant A) into your Claude or ChatGPT project's instructions (for ChatGPT, check first that your plan allows MCP writes: see [docs/chatgpt.md](docs/chatgpt.md)). It connects with full project permissions: use it only with your own account and scope it to this project.
 - **ChatGPT, or any assistant without a database connection.** `python -m filipides export` prints the `coach.*` summary to paste into a chat, and `python -m filipides import-plan plan.json` loads the JSON plan it answers with. Details, and what is still unverified, in [docs/chatgpt.md](docs/chatgpt.md).
 - **Least privilege.** Apply migration 003, set a password for `claude_planner` and use a Postgres MCP server with that role: it reads the views and only writes to `planned_workouts`, `shoes` and `activities.shoe_id`.
 
@@ -118,7 +118,7 @@ The views live in the `coach` schema, which the Supabase REST API does not expos
 
 - **Unofficial.** It is not made, endorsed or supported by Garmin. It uses the community library [`garminconnect`](https://github.com/cyberjunky/python-garminconnect), which talks to Garmin Connect the way the web app does; Garmin can change that at any time and break it.
 - **Your data stays yours.** It goes from Garmin to *your* Supabase project. There is no server run by this project and no telemetry.
-- **A bridge, not an app.** There is no web UI: the "interface" is Claude plus the `coach.*` views. It does not replace Garmin Connect, your watch or a human coach, and the plans Claude writes are suggestions to review, not medical advice.
+- **A bridge, not an app.** There is no web UI: the "interface" is your assistant (Claude or ChatGPT) plus the `coach.*` views. It does not replace Garmin Connect, your watch or a human coach, and the plans the assistant writes are suggestions to review, not medical advice.
 - **Running and cycling only** are pushed to the watch (see [Pushing plans to the watch](#pushing-plans-to-the-watch)).
 
 ## Known limitations
@@ -132,7 +132,7 @@ The views live in the `coach` schema, which the Supabase REST API does not expos
 
 ## Examples
 
-See [`examples/`](examples/): a sample plan to insert, and what a conversation with Claude looks like.
+See [`examples/`](examples/): a sample plan to insert, and what a conversation with an assistant looks like (shown with Claude).
 
 ## Contributing
 
