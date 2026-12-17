@@ -2,6 +2,24 @@
 
 Semantic versioning. Each version lists the migrations it includes; apply them with `python -m filipides migrate`.
 
+## [0.9.0] - 2026-12-17
+
+Strength and HIIT sessions (Body Pump...) in the sync and the analysis, and manual logging when the class was not recorded with the watch. Includes migration 010 (you must apply it: `python -m filipides migrate --only 010`).
+
+### Added
+- The sync now imports `strength_training`, `hiit`, `cardio_training` and `indoor_cardio` (before, only running, cycling and swimming; the rest was silently dropped). No distance or pace: they store time, heart rate, calories and Garmin's load.
+- Migration `010_strength_sessions.sql`: `coach.sport_family` returns `strength` for those types, so a `strength` plan ("Gym: Body Pump") links to its same-day session and shows up in `coach.plan_vs_actual`. View `coach.weekly_training_time` (minutes and hours per week and family, with the weekly total). Function `coach.log_manual_session(...)` and command `python -m filipides log-session --minutes 40 --name "Body Pump"` to log a class recorded without the watch (`source = 'manual'`, idempotent per day, time and type).
+- `coach.absorb_manual_sessions()`, called on every sync before linking plans: if the Garmin session of the same day, family and similar duration (±25 %, minimum 10 min) arrives later, the manual one is merged into it (it inherits rpe, feeling and notes, and the plan moves to the Garmin one) so the time is not counted twice.
+- Sync Garmin workflow: new `push_days` input (default 7) to choose the window of the push-plan step from the Run workflow button. The daily schedule is unchanged.
+
+### Verified
+- Run end to end with ChatGPT (see `docs/chatgpt.md`): read over MCP, plan loaded with `import-plan`, running and cycling workouts pushed to Garmin Connect. ChatGPT writing to the database through MCP on its own is still unverified.
+
+### Limitations
+- A manual session has no `training_load`: `coach.weekly_load` and the ACWR use its minutes, which are not on the same scale as Garmin's load. Time (`coach.weekly_training_time`) is exact.
+- Type names come from Garmin Connect's type table (checked on 2026-12-17: a Body Pump class shows up as "Strength training" = `strength_training`). If a class arrives with another `typeKey` it will not be imported: add it to `STRENGTH_TYPES` in `garmin.py` and to `coach.sport_family`.
+- Strength is still not pushed to the watch (`push-plan` only pushes running and cycling).
+
 ## [0.8.0] - 2026-12-13
 
 Works with ChatGPT (and any assistant), not only Claude. No migrations.

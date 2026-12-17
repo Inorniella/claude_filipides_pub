@@ -13,12 +13,15 @@ logger = logging.getLogger("filipides.garmin")
 
 PAUSE = 0.5  # seconds between requests, to avoid hammering the unofficial API
 
+# Strength and gym classes (Body Pump, HIIT...): no distance or pace, only time, heart rate and load.
+STRENGTH_TYPES = {"strength_training", "hiit", "cardio_training", "indoor_cardio"}
+
 ACTIVITY_TYPES = {
     "running", "trail_running", "treadmill_running",
     "cycling", "road_biking", "indoor_cycling", "virtual_ride",
     "gravel_cycling", "mountain_biking",
     "lap_swimming", "open_water_swimming", "swimming",
-}
+} | STRENGTH_TYPES
 
 
 # ── Session ──────────────────────────────────────────────────────────────────
@@ -138,15 +141,17 @@ def find_keys(obj, pattern: str, _depth: int = 0, containers: bool = False) -> d
 def normalize_activity(act: dict) -> dict:
     start = act.get("startTimeLocal")
     device = act.get("deviceId")
+    sport = _dig(act, "activityType", "typeKey") or ""
+    no_distance = sport in STRENGTH_TYPES  # distance and pace mean nothing in a strength class
     return {
         "source_id": str(act.get("activityId", "")),
         "source": "garmin",
         "start_time": datetime.fromisoformat(start[:19]) if start else datetime.utcnow(),
         "name": act.get("activityName", ""),
-        "sport": _dig(act, "activityType", "typeKey") or "",
-        "distance_km": round((act.get("distance") or 0) / 1000, 3),
+        "sport": sport,
+        "distance_km": None if no_distance else round((act.get("distance") or 0) / 1000, 3),
         "duration_sec": int(act.get("duration") or 0),
-        "avg_pace_min_km": pace_from_speed(act.get("averageSpeed") or 0),
+        "avg_pace_min_km": None if no_distance else pace_from_speed(act.get("averageSpeed") or 0),
         "avg_hr": _int(act.get("averageHR")),
         "max_hr": _int(act.get("maxHR")),
         "calories": _int(act.get("calories")),

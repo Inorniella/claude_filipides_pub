@@ -231,3 +231,35 @@ def test_fetch_activity_extras_returns_impact_load():
     garmin.PAUSE = 0
     out = garmin.fetch_activity_extras(Fake(), "1")
     assert out["impact_load"] == 9560 and out["stamina"]["stamina_start"] == 100
+
+
+def test_strength_and_hiit_are_imported():
+    assert {"strength_training", "hiit"} <= garmin.ACTIVITY_TYPES
+    assert "running" in garmin.ACTIVITY_TYPES  # what was already imported stays the same
+
+
+def test_fetch_activities_keeps_strength_and_drops_unknown_types():
+    class Fake:
+        def get_activities_by_date(self, startdate, enddate, activitytype=None):
+            return [
+                {"activityId": 1, "startTimeLocal": "2026-12-16 19:00:00", "duration": 2400.0,
+                 "activityType": {"typeKey": "strength_training"}, "averageHR": 118.4},
+                {"activityId": 2, "startTimeLocal": "2026-12-16 08:00:00", "duration": 1800.0,
+                 "activityType": {"typeKey": "walking"}},
+                {"activityId": 3, "startTimeLocal": "2026-12-15 11:00:00", "duration": 3000.0,
+                 "activityType": {"typeKey": "hiit"}},
+            ]
+
+    got = garmin.fetch_activities(Fake(), "2026-12-12")
+    assert [a["source_id"] for a in got] == ["1", "3"]
+
+
+def test_normalize_strength_has_no_distance_or_pace():
+    n = garmin.normalize_activity({
+        "activityId": 9, "startTimeLocal": "2026-12-16 19:00:00", "duration": 2400.6,
+        "activityType": {"typeKey": "strength_training"}, "distance": 0.0, "averageSpeed": 0.0,
+        "averageHR": 118.4, "maxHR": 161, "calories": 310, "activityTrainingLoad": 64.2,
+    })
+    assert n["sport"] == "strength_training" and n["duration_sec"] == 2400
+    assert n["distance_km"] is None and n["avg_pace_min_km"] is None
+    assert n["avg_hr"] == 118 and n["calories"] == 310 and n["training_load"] == 64.2

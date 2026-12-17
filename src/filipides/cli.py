@@ -1,4 +1,4 @@
-"""CLI: python -m filipides {login,sync,thresholds,wellness,push-plan,route,export,import-plan,probe,migrate,genkey}"""
+"""CLI: python -m filipides {login,sync,thresholds,wellness,log-session,push-plan,route,export,import-plan,probe,migrate,genkey}"""
 import argparse
 import logging
 import sys
@@ -45,6 +45,24 @@ def cmd_wellness(args) -> int:
     from .sync import sync_wellness
 
     print(sync_wellness(days=args.days))
+    return 0
+
+
+def cmd_log_session(args) -> int:
+    """Log a strength/HIIT class that was not recorded with the watch, so the time counts."""
+    from datetime import datetime
+
+    at = None
+    if args.at:
+        try:
+            at = datetime.fromisoformat(args.at)
+        except ValueError:
+            raise RuntimeError("--at must be 'YYYY-MM-DD HH:MM' (local time)")
+    with db.connect() as conn:
+        activity_id = db.log_manual_session(conn, args.sport, args.minutes, at, args.name,
+                                            args.avg_hr, args.rpe, args.notes)
+        conn.commit()
+    print(f"Session logged ({args.sport}, {args.minutes} min): {activity_id}")
     return 0
 
 
@@ -166,6 +184,16 @@ def main(argv=None) -> int:
     p.set_defaults(fn=cmd_sync)
 
     sub.add_parser("thresholds", help="Lactate threshold, threshold power and zones according to the watch").set_defaults(fn=cmd_thresholds)
+
+    p = sub.add_parser("log-session", help="Log a strength/HIIT session recorded without the watch (the time counts)")
+    p.add_argument("--minutes", type=int, required=True)
+    p.add_argument("--sport", choices=["strength", "hiit", "cardio"], default="strength")
+    p.add_argument("--at", default=None, help="Start, local time 'YYYY-MM-DD HH:MM' (default: now)")
+    p.add_argument("--name", default=None, help="For example: Body Pump")
+    p.add_argument("--avg-hr", type=int, default=None)
+    p.add_argument("--rpe", type=int, default=None, help="Perceived exertion 1-10")
+    p.add_argument("--notes", default=None)
+    p.set_defaults(fn=cmd_log_session)
 
     p = sub.add_parser("push-plan", help="Sync plans with the watch (Garmin Connect): push new ones and propagate changes")
     p.add_argument("--days", type=int, default=7, help="Plans from today to today+N days (default 7)")
