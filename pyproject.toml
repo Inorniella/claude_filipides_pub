@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "claude-filipides"
+name = "fit-filipides"
 version = "0.9.0"
 description = "Garmin -> Supabase, so Claude or ChatGPT can plan your training"
 readme = "README.md"
