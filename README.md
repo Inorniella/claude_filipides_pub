@@ -1,4 +1,4 @@
-# claude-filipides
+# fit-filipides
 
 Download your Garmin data into Supabase and let an AI assistant read it, write your training plan and push it to your watch. It works with Claude (a training project on claude.ai, or Claude Code) and with ChatGPT; for ChatGPT see [docs/chatgpt.md](docs/chatgpt.md) (run end to end once: it read the data over MCP, wrote a plan that ended up in the database, and `push-plan` sent it to Garmin).
 
